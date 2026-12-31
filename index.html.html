@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>סימולטור שערים לוגיים CMOS</title>
+<meta name="claude:search" content="A CMOS logic gate simulator in Hebrew. Place and wire PMOS and NMOS transistors between a 5V rail and ground, toggle inputs A, B, C and watch output Y and the truth table update. Includes NOT, NAND and NOR examples.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#17242b;--dim:#8a979c;--hi:#d9480f;--lo:#1769c2;--bad:#b0169a;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10191d;--card:#1a262c;--ink:#e6eef0;--dim:#6f8088;--hi:#ff7a45;--lo:#55a7ff;--bad:#ff5ce1}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10191d;--card:#1a262c;--ink:#e6eef0;--dim:#6f8088;--hi:#ff7a45;--lo:#55a7ff;--bad:#ff5ce1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px Rubik,Arial,sans-serif;padding:12px;max-width:1150px;margin:auto}
+h1{font-size:20px;margin:0 0 4px}p{margin:0 0 8px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--dim);border-radius:6px;padding:6px 12px;cursor:pointer}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+main{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.board{direction:ltr;overflow:auto;min-width:0;flex:3 1 520px;background:var(--card);border-radius:8px}
+svg{display:block;touch-action:pan-x pan-y;direction:ltr;user-select:none}
+aside{flex:1 1 240px}
+.box{background:var(--card);border-radius:8px;padding:10px;margin-bottom:8px}
+.in{display:grid;grid-template-columns:64px 1fr 48px;gap:8px;align-items:center;margin-bottom:6px;direction:ltr}
+input[type=range]{width:100%}
+table{font-variant-numeric:tabular-nums}#tt{display:table}.scroll{max-height:320px;overflow:auto}#out{font-size:30px;font-weight:600;text-align:center}
+table{width:100%;text-align:center;border-collapse:collapse;direction:ltr}td,th{padding:3px;border-bottom:1px solid var(--dim)}
+tr.now{background:var(--bg);font-weight:600}
+text{fill:var(--ink);font-size:14px}
+html,body{height:100%}body{display:flex;flex-direction:column;max-width:none}
+main{flex:1;min-height:360px;flex-wrap:nowrap;align-items:stretch}
+.board{flex:1 1 0;min-height:0;display:flex;background:none}svg{margin:auto;flex:none;background:var(--card);border-radius:8px}
+aside{flex:0 0 260px;min-height:0;overflow:auto}aside.wide{flex-basis:45%}
+@media(max-width:760px){body{height:auto}main{flex:none;flex-direction:column}.board{flex:none;height:65vh}aside,aside.wide{flex:none}}
+</style>
+</head>
+<body>
+<h1>סימולטור שערים לוגיים CMOS</h1>
+<p>לחיצה על נקודת חיבור, ואז על נקודה אחרת, מחברת חוט. בטרנזיסטור מתחברים רק להדקים G, D, S, ובקווי הספק מכל נקודה. בכניסה מתחילים חוט מהזנב שלה (לחיצה על התיבה מחליפה ערך). אפשר להתחיל ולסיים חוט גם באמצע חוט קיים. למחיקה: לוחצים על החוט או הטרנזיסטור ואז על "מחק נבחר" (או מקש Delete). גוררים טרנזיסטור כדי להזיז אותו.</p>
+<div class="row">
+<button id="addP">+ PMOS</button><button id="addN">+ NMOS</button><button id="del">מחק נבחר</button><button id="clr">נקה הכל</button>
+<button id="zi">זום +</button><button id="zo">זום − (הצג הכל)</button><span>דוגמאות:</span><button data-ex="NOT">NOT</button><button data-ex="NAND">NAND</button><button data-ex="NOR">NOR</button>
+</div>
+<main>
+<div class="board"><svg id="s" viewBox="0 0 800 560"></svg></div>
+<aside>
+<div class="box" id="ins"></div>
+<div class="box"><div id="out"></div><p id="msg"></p></div>
+<div class="box"><b>טבלת אמת</b> <button id="sw">הצג מיתוג טרנזיסטורים</button><p id="kind" dir="auto" style="font-weight:600;margin:6px 0"></p><div class="scroll"><table id="tt"></table></div></div>
+</aside>
+</main>
+<script>
+const $=id=>document.getElementById(id),ALL=[...'ABCDEF'];
+let NAMES=ALL.slice(0,3),parts=[],wires=[],volts={A:0,B:0,C:0,D:0,E:0,F:0},pend=null,sel=null,next=1,drag=null,W=800,H=520,GY=480,VY=40,L=0,selW=null;
+const lvl=v=>v>=3.5?1:v<=1.5?0:null,wire=id=>wires.find(w=>w[2]===id),base=k=>k[0]==='~'?base(wire(parseInt(k.slice(1)))[0]):k.split('@')[0];
+function pins(){
+ cache={};
+ GY=Math.max(480,vh-40,90*(NAMES.length-1)+200,...parts.map(t=>t.y+120));H=GY+40;
+ W=Math.max(800,vw,...parts.map(t=>t.x+240));
+ VY=Math.min(40,...parts.map(t=>t.y-100));L=Math.min(0,...parts.map(t=>t.x-200));
+ const p={};
+ for(let i=Math.ceil(L/80);i<=Math.floor((W-320)/80);i++){p['vdd.'+i]=[160+80*i,VY];p['gnd.'+i]=[160+80*i,GY]}
+ wires.forEach(w=>w.slice(0,2).forEach(k=>{const m=/^(vdd|gnd)\.(-?\d+)/.exec(k);if(m)p[m[0]]=[160+80*m[2],m[1]==='vdd'?VY:GY]}));
+ const mid=Math.round((VY+GY)/20)*10;
+ NAMES.forEach((n,i)=>p[n]=[L+90,mid+90*i-45*(NAMES.length-1)]);p.Y=[W-80,mid];
+ parts.forEach(t=>{p[t.id+'.g']=[t.x-40,t.y];p[t.id+'.t']=[t.x,t.y-40];p[t.id+'.b']=[t.x,t.y+40]});
+ return p;
+}
+function pos(k,p){
+ const[b,o]=k.split('@');
+ if(b[0]==='~'){const q=path(wire(+b.slice(1)),p);let d=o*q.reduce((n,c,i)=>i?n+Math.hypot(c[0]-q[i-1][0],c[1]-q[i-1][1]):0,0);
+  for(let i=1;i<q.length;i++){const[x,y]=q[i-1],[u,v]=q[i],l=Math.hypot(u-x,v-y);if(d<=l||i===q.length-1){const r=l?Math.min(1,d/l):0;return[x+(u-x)*r,y+(v-y)*r]}d-=l}}
+ const[dx,dy]=o?o.split(',').map(Number):[0,0];return[p[b][0]+dx,p[b][1]+dy];
+}
+let cache={};
+function path(w,p){return cache[w[2]]??=route(w,p)}
+function route(w,p){
+ const a=pos(w[0],p),b=pos(w[1],p),s=a,e=b,x0=L,y0=VY-40,nx=Math.ceil((W-L)/10)+1,ny=Math.ceil((H-y0)/10)+1;
+ const cell=([x,y])=>Math.max(0,Math.min(ny-1,Math.round((y-y0)/10)))*nx+Math.max(0,Math.min(nx-1,Math.round((x-x0)/10)));
+ const cost=new Int16Array(nx*ny).fill(1),block=(l,t,r,d)=>{for(let y=t;y<=d;y+=10)for(let x=l;x<=r;x+=10)cost[cell([x,y])]=300};
+ for(const k in p)if(!/^(vdd|gnd)/.test(k))cost[cell(p[k])]=12;
+ parts.forEach(t=>block(t.x-30,t.y-30,t.x+40,t.y+30));
+ NAMES.forEach(n=>block(p[n][0]-80,p[n][1]-20,p[n][0]-30,p[n][1]+20));
+ block(p.Y[0]+20,p.Y[1]-20,p.Y[0]+60,p.Y[1]+20);
+ const from=new Int32Array(nx*ny*4).fill(-1),best=new Int32Array(nx*ny*4).fill(1e9),Q=[[]],goal=cell(e);
+ for(let d=0;d<4;d++){const st=cell(s)*4+d;best[st]=0;Q[0].push(st)}
+ let end=-1;
+ for(let c=0;c<Q.length&&end<0;c++)for(const st of Q[c]||[]){
+  if(best[st]!==c)continue;const i=st>>2,d=st&3;if(i===goal){end=st;break}
+  const x=i%nx,y=i/nx|0;
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy],nd)=>{const u=x+dx,v=y+dy;if(u<0||v<0||u>=nx||v>=ny)return;
+   const j=v*nx+u,ns=j*4+nd,nc=c+cost[j]+(nd===d?0:4);if(nc<best[ns]){best[ns]=nc;from[ns]=st;(Q[nc]??=[]).push(ns)}});
+ }
+ const mid=[];for(let st=end;st>=0;st=from[st]){const i=st>>2;mid.unshift([x0+i%nx*10,y0+(i/nx|0)*10])}
+ if(!mid.length)return[a,[b[0],a[1]],b];
+ const f=mid[0],l=mid.at(-1),all=[a,s,[f[0],s[1]],...mid,[e[0],l[1]],e,b];
+ const u=all.filter((q,i)=>!i||q[0]!==all[i-1][0]||q[1]!==all[i-1][1]);
+ return u.filter((q,i)=>{const m=u[i-1],n=u[i+1];return !m||!n||!((m[0]===q[0]&&q[0]===n[0])||(m[1]===q[1]&&q[1]===n[1]))});
+}
+function frac(q,[mx,my]){
+ let n=0,best=1e9,at=0;
+ for(let i=1;i<q.length;i++){const[x,y]=q[i-1],[u,v]=q[i],l=Math.hypot(u-x,v-y),r=l?Math.max(0,Math.min(1,((mx-x)*(u-x)+(my-y)*(v-y))/l/l)):0,d=Math.hypot(mx-x-(u-x)*r,my-y-(v-y)*r);
+  if(d<best){best=d;at=n+l*r}n+=l}
+ return n?(at/n).toFixed(3):0;
+}
+function remove(pred){
+ wires=wires.filter(w=>!pred(w));let n;
+ do{n=wires.length;wires=wires.filter(w=>w.slice(0,2).every(k=>k[0]!=='~'||wire(parseInt(k.slice(1)))))}while(wires.length<n);
+ pend=sel=selW=null;
+}
+const newId=()=>Math.max(0,...wires.map(w=>w[2]))+1;
+function solve(vin){
+ const par={},find=a=>{par[a]??=a;return par[a]===a?a:par[a]=find(par[a])},join=(a,b)=>par[find(a)]=find(b);
+ for(const k in pins())if(/^(vdd|gnd)/.test(k))join(k,k.slice(0,3)+'.0');
+ wires.forEach(w=>join(base(w[0]),base(w[1])));
+ const at={};for(const[k,q]of Object.entries(pins())){if(at[q])join(at[q],k);else at[q]=k}
+ const src={},add=(p,v)=>(src[find(p)]??=[]).push(v);
+ add('vdd.0',5);add('gnd.0',0);NAMES.forEach(n=>add(n,vin[n]));
+ const nodes=[...new Set(Object.keys(pins()).map(find))];
+ const same=a=>a.length&&a.every(v=>lvl(v)!==null&&lvl(v)===lvl(a[0]));
+ const clash=a=>a.some(v=>lvl(v)===1)&&a.some(v=>lvl(v)===0);
+ let val={},stable=false,state=[];
+ nodes.forEach(n=>val[n]=src[n]?(same(src[n])?src[n][0]:clash(src[n])?'X':'?'):'Z');
+ for(let k=0;k<60&&!stable;k++){
+  state=parts.map(t=>{const g=val[find(t.id+'.g')],l=typeof g==='number'?lvl(g):null;
+   return{d:find(t.id+'.t'),s:find(t.id+'.b'),type:t.type,on:l===null?'maybe':(l===1)===(t.type==='N')}});
+  const reach=(n,maybe)=>{const seen=new Set([n]),q=[n],out=[];
+   while(q.length){const a=q.pop();if(src[a]){out.push(...src[a]);continue}
+    state.forEach(t=>{if(t.on===true||(maybe&&t.on==='maybe')){const b=t.d===a?t.s:t.s===a?t.d:null;if(b&&!seen.has(b)){seen.add(b);q.push(b)}}})}
+   return out};
+  const nv={};
+  nodes.forEach(n=>{if(src[n]){nv[n]=val[n];return}
+   const def=reach(n,false),p=reach(n,true);
+   nv[n]=clash(def)?'X':!p.length?'Z':def.length&&same(p)?def[0]:'?'});
+  stable=nodes.every(n=>nv[n]===val[n]);val=nv;
+ }
+ const short=Object.values(val).includes('X')||state.some(t=>t.on===true&&src[t.d]&&src[t.s]&&clash([...src[t.d],...src[t.s]]));
+ const weak=state.some(t=>t.on===true&&[val[t.d],val[t.s]].some(v=>typeof v==='number'&&lvl(v)===(t.type==='N'?1:0)));
+ return{state,val,find,short,stable,weak,y:val[find('Y')]};
+}
+const color=v=>v==='X'?'var(--bad)':typeof v==='number'&&lvl(v)!==null?(lvl(v)?'var(--hi)':'var(--lo)'):'var(--dim)';
+const show=y=>typeof y==='number'&&lvl(y)!==null?String(lvl(y)):y==='Z'?'Z':y==='X'?'קצר':'?';
+function draw(){
+ const r=solve(volts),p=pins(),col=k=>color(r.val[r.find(base(k))]);
+ const line=(d,c,w=3,x='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
+ const sv=$('s');sv.setAttribute('viewBox',`${L} ${VY-40} ${W-L} ${H-VY+40}`);sv.style.width=(W-L)*z+'px';sv.style.height=(H-VY+40)*z+'px';
+ let h='';
+ [['vdd',VY,'var(--hi)','VDD 5V'],['gnd',GY,'var(--lo)','GND 0V']].forEach(([n,y,c,t])=>{const d=`M${L+130} ${y}H${W-120}`;h+=line(d,c,5)+line(d,'transparent',22,`data-rail="${n}" style="cursor:crosshair"`)+`<text x="${W-105}" y="${y+5}">${t}</text>`});
+ let hits='';
+ wires.forEach(w=>{const q=path(w,p),d='M'+q.join('L');
+  h+=line(d,col(w[0]),selW===w[2]?7:3)+[q[0],q.at(-1)].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="${col(w[0])}"/>`).join('');
+  hits+=line(d,'transparent',14,`data-w="${w[2]}" style="cursor:crosshair"`)});
+ h+=hits;
+ parts.forEach(t=>{const{x,y,id}=t,c=sel===id?'var(--bad)':'var(--ink)',P=t.type==='P';
+  h+=`<g data-t="${id}" style="cursor:grab"><rect x="${x-42}" y="${y-40}" width="90" height="80" fill="transparent"/>`
+  +line(`M${x} ${y-40}V${y-20}H${x-14}V${y+20}H${x}V${y+40}M${x-22} ${y-18}V${y+18}M${x-40} ${y}H${x-(P?32:22)}`,c)
+  +(P?`<circle cx="${x-27}" cy="${y}" r="5" fill="none" stroke="${c}" stroke-width="2"/>`:'')
+  +`<text x="${x+8}" y="${y+5}">${tname(t)}</text></g>`});
+ NAMES.forEach(n=>{const[x,y]=p[n],c=color(volts[n]),d=`M${x-32} ${y}H${x}`;h+=`<g data-in="${n}" style="cursor:pointer"><rect x="${x-80}" y="${y-20}" width="48" height="40" rx="6" fill="transparent" stroke="${c}" stroke-width="3"/><text x="${x-70}" y="${y+5}">${n}=${show(volts[n])}</text></g>`+line(d,c)+line(d,'transparent',20,`data-lead="${n}" style="cursor:crosshair"`)});
+ const[ox,oy]=p.Y;h+=`<g data-p="Y" style="cursor:crosshair">`+line(`M${ox} ${oy}H${ox+20}`,col('Y'))+line(`M${ox} ${oy}H${ox+20}`,'transparent',20)+`<circle cx="${ox+38}" cy="${oy}" r="18" fill="transparent" stroke="${col('Y')}" stroke-width="4"/><text x="${ox+33}" y="${oy+5}">Y</text></g>`;
+ for(const k in p){const[x,y]=p[k];h+=`<circle cx="${x}" cy="${y}" r="${Object.values(p).filter(q=>q[0]===x&&q[1]===y).length>1?8:5}" fill="${col(k)}"/><circle cx="${x}" cy="${y}" r="10" fill="transparent" data-p="${k}" style="cursor:crosshair"/>`}
+ if(pend){const[x,y]=pos(pend,p);h+=`<circle cx="${x}" cy="${y}" r="9" fill="var(--bad)"/>`}
+ sv.innerHTML=h;
+ const y=r.y;
+ $('out').innerHTML=`<span style="color:${color(y)}">Y = ${show(y)}</span>`+(typeof y==='number'?` <small dir="ltr">(${y.toFixed(1)}V)</small>`:'');
+ $('msg').textContent=r.short?'קצר בין רמה גבוהה לנמוכה. בדוק את החיווט.':!r.stable?'המעגל לא מתייצב (משוב).':y==='Z'?'היציאה צפה: אין מסלול מוליך אליה.':y==='?'?'ערך לא מוגדר.':r.weak?'שים לב: NMOS מעביר 1 חלש או PMOS מעביר 0 חלש. ברכיב אמיתי תהיה נפילת מתח.':'';
+ let q;const ys=[],used=NAMES.filter(n=>Object.keys(p).some(k=>k!==n&&!/^(vdd|gnd)/.test(k)&&r.find(k)===r.find(n)));
+ const cols=swOn?parts.map((_,i)=>i).sort((a,b)=>parts[b].type.localeCompare(parts[a].type)||a-b):[];
+ let t='<tr>'+[...used,'Y',...cols.map(i=>tname(parts[i]))].map(n=>`<th>${n}</th>`).join('')+'</tr>';
+ for(let i=0;i<1<<used.length;i++){const v={...volts};used.forEach((n,j)=>v[n]=(i>>(used.length-1-j)&1)*5);
+  t+=`<tr class="${used.every(n=>lvl(volts[n])===lvl(v[n]))?'now':''}">`+used.map(n=>`<td>${lvl(v[n])}</td>`).join('')+`<td>${ys[i]=show((q=solve(v)).y)}</td>${cols.map(c=>{const o=q.state[c].on;return`<td style="${o===true?'font-weight:600':'color:var(--dim)'}">${o===true?'ON':o===false?'OFF':'?'}</td>`}).join('')}</tr>`}
+ $('tt').innerHTML=t;$('kind').textContent=identify(used,ys);
+ NAMES.forEach(n=>{$('r'+n).value=volts[n];$('v'+n).textContent=volts[n].toFixed(1)+'V';$('b'+n).textContent=n+' = '+show(volts[n])});
+ try{localStorage.setItem('cmos',JSON.stringify({parts,wires,next,n:NAMES.length}))}catch(e){}
+}
+function identify(vars,ys){
+ const n=vars.length;if(!n)return'';
+ if(ys.some(y=>y!=='0'&&y!=='1'))return'לא ניתן לזהות: יש שורות שבהן המוצא אינו 0 או 1.';
+ const o=ys.map(Number),bit=(i,j)=>i>>(n-1-j)&1;
+ if(o.every(v=>v===o[0]))return'מוצא קבוע '+o[0];
+ const dep=[...vars.keys()].filter(j=>o.some((v,i)=>v!==o[i^(1<<(n-1-j))]));
+ if(dep.length<n){const m=dep.length,sub=[...Array(1<<m).keys()].map(k=>ys[dep.reduce((s,j,a)=>s|((k>>(m-1-a)&1)<<(n-1-j)),0)]);return identify(dep.map(j=>vars[j]),sub)+' (שאר הכניסות לא משפיעות)'}
+ const is=f=>o.every((v,i)=>v===+!!f(vars.map((_,j)=>bit(i,j))));
+ if(n===1)return o[1]?`Buffer: Y = ${vars[0]}`:`NOT: Y = ¬${vars[0]}`;
+ const all=x=>x.every(b=>b),any=x=>x.some(b=>b),odd=x=>x.reduce((a,b)=>a^b),j=s=>vars.join(s);
+ for(const[name,f,e]of[['AND',all,j('·')],['NAND',x=>!all(x),`¬(${j('·')})`],['OR',any,j(' + ')],['NOR',x=>!any(x),`¬(${j(' + ')})`],['XOR',odd,j(' ⊕ ')],['XNOR',x=>!odd(x),`¬(${j(' ⊕ ')})`]])if(is(f))return`${name}${n}: Y = ${e}`;
+ if(n===3&&is(x=>x[0]+x[1]+x[2]>1))return'Majority (MAJ3)';
+ if(n===3&&is(x=>x[0]+x[1]+x[2]<2))return'Minority (מיעוט)';
+ const splits=(k,g)=>k===n?[g]:[...g.flatMap((b,a)=>splits(k+1,g.map((c,d)=>d===a?[...c,k]:c))),...splits(k+1,[...g,[k]])];
+ for(const g of splits(0,[])){if(g.length<2||g.length===n)continue;
+  g.sort((a,b)=>b.length-a.length);const sizes=g.map(b=>b.length).join('');
+  const sop=x=>g.some(b=>b.every(k=>x[k])),pos=x=>g.every(b=>b.some(k=>x[k]));
+  const txt=(inner,outer)=>g.map(b=>b.length>1?`(${b.map(k=>vars[k]).join(inner)})`:vars[b[0]]).join(outer);
+  for(const[name,f,e]of[['AOI',x=>!sop(x),`¬(${txt('·',' + ')})`],['OAI',x=>!pos(x),`¬(${txt(' + ','·')})`],['AO',sop,txt('·',' + ')],['OA',pos,txt(' + ','·')]])if(is(f))return`${name}${sizes}: Y = ${e}`}
+ if(n===3)for(let s=0;s<3;s++)for(let a=0;a<3;a++){const b=3-s-a;if(a===s||b===s||a===b)continue;
+  for(const inv of[0,1])if(is(x=>(x[s]?x[a]:x[b])^inv))return`${inv?'Inverting ':''}MUX 2:1: Y = ${inv?'¬':''}(${vars[s]} ? ${vars[a]} : ${vars[b]})`}
+ return`פונקציה לא מוכרת: Y = Σm(${o.flatMap((v,i)=>v?[i]:[]).join(',')})`;
+}
+let swOn=false;
+const tname=t=>t.type+(parts.filter(q=>q.type===t.type).indexOf(t)+1);
+$('sw').onclick=()=>{swOn=!swOn;$('sw').textContent=swOn?'הסתר מיתוג':'הצג מיתוג טרנזיסטורים';document.querySelector('aside').classList.toggle('wide',swOn);draw()};
+let z=1,auto=true,vw=0,vh=0;
+function zoom(){z=Math.min(3,z*1.25);auto=false;draw()}
+function fit(){
+ const b=document.querySelector('.board'),sv=$('s');vw=vh=0;pins();auto=true;sv.style.width=sv.style.height='0px';
+ const bw=b.clientWidth-2,bh=b.clientHeight-2;z=Math.min(1.1,bw/(W-L),bh/(H-VY+40));draw();b.scrollLeft=b.scrollTop=0;
+}
+let boardSize='';
+function watch(){const b=document.querySelector('.board');new ResizeObserver(()=>{const k=b.offsetWidth+'x'+b.offsetHeight;if(k!==boardSize){boardSize=k;if(auto)fit()}}).observe(b)}
+const toggle=n=>{volts[n]=lvl(volts[n])===1?0:5;draw()};
+function setN(n){
+ n=Math.max(1,Math.min(6,n));
+ const gone=ALL.slice(n);const ids=new Set(wires.filter(w=>w.slice(0,2).some(k=>gone.includes(base(k)))).map(w=>w[2]));remove(w=>ids.has(w[2]));
+ NAMES=ALL.slice(0,n);pend=null;
+ $('ins').innerHTML=`<div class="row"><button id="less">− כניסה</button><button id="more">+ כניסה</button><span>${n} כניסות</span></div>`+NAMES.map(a=>`<div class="in"><button id="b${a}"></button><input type="range" id="r${a}" min="0" max="5" step="0.1" aria-label="מתח ${a}"><span id="v${a}"></span></div>`).join('');
+ $('less').onclick=()=>{setN(n-1);fit()};$('more').onclick=()=>{setN(n+1);fit()};
+ NAMES.forEach(a=>{$('b'+a).onclick=()=>toggle(a);$('r'+a).oninput=e=>{volts[a]=+e.target.value;draw()}});
+}
+const pt=e=>{const q=new DOMPoint(e.clientX,e.clientY).matrixTransform($('s').getScreenCTM().inverse());return[Math.round(q.x),Math.round(q.y)]};
+function connect(k){
+ if(!pend)pend=k;else{if(base(pend)!==base(k)||/^(vdd|gnd)/.test(k))wires.push([pend,k,newId()]);pend=null}
+}
+const LEGS=[['t',0,-40,0,-20],['t',0,-20,-14,-20],['t',-14,-20,-14,0],['b',0,40,0,20],['b',0,20,-14,20],['b',-14,20,-14,0],['g',-40,0,-22,0],['g',-22,-18,-22,18]];
+const ORIGIN={t:[0,-40],b:[0,40],g:[-40,0]};
+function legPoint(t,[mx,my]){
+ let best;
+ for(const[n,x1,y1,x2,y2]of LEGS){const x=Math.max(Math.min(x1,x2),Math.min(Math.max(x1,x2),mx-t.x)),y=Math.max(Math.min(y1,y2),Math.min(Math.max(y1,y2),my-t.y)),d=Math.hypot(mx-t.x-x,my-t.y-y);
+  if(!best||d<best.d)best={d,k:`${t.id}.${n}@${x-ORIGIN[n][0]},${y-ORIGIN[n][1]}`}}
+ return best.k;
+}
+$('s').addEventListener('touchstart',e=>{if(e.target.closest('[data-t]'))e.preventDefault()},{passive:false});
+$('s').onpointerdown=e=>{
+ const el=e.target.closest('[data-p],[data-w],[data-t],[data-in],[data-rail],[data-lead]'),m=pt(e);
+ if(!el){pend=sel=selW=null}
+ else{const d=el.dataset;selW=null;if(!d.t)sel=null;
+  if(d.p)connect(d.p);
+  else if(d.rail)connect(`${d.rail}.0@${m[0]-160},0`);
+  else if(d.lead)connect(`${d.lead}@${m[0]-L-90},0`);
+  else if(d.w){const id=+d.w;connect(`~${id}@${frac(path(wire(id),pins()),m)}`);selW=id}
+  else if(d.in)return toggle(d.in);
+  else{sel=+d.t;const t=parts.find(t=>t.id===sel);drag={t,m,x:t.x,y:t.y,cx:e.clientX,cy:e.clientY,k:$('s').getScreenCTM().a,ml:$('s').getBoundingClientRect().left-document.querySelector('.board').getBoundingClientRect().left+document.querySelector('.board').scrollLeft,mt:$('s').getBoundingClientRect().top-document.querySelector('.board').getBoundingClientRect().top+document.querySelector('.board').scrollTop,L0:L,V0:VY,moved:false}}}
+ draw();
+};
+onpointermove=e=>{if(!drag)return;const dx=(e.clientX-drag.cx)/drag.k,dy=(e.clientY-drag.cy)/drag.k;
+ if(!drag.moved&&Math.hypot(dx,dy)<8)return;
+ if(!drag.moved){drag.moved=true;const p=pins();for(const s of['g','t','b']){const k=drag.t.id+'.'+s,o=Object.keys(p).find(q=>!q.startsWith(drag.t.id+'.')&&!/^(vdd|gnd)/.test(q)&&p[q]+''===p[k]+'');if(o&&!wires.some(w=>w.includes(k)&&w.includes(o)))wires.push([k,o,newId()])}}
+ const snap=v=>Math.round(v/20)*20,l=L,top=VY;
+ drag.t.x=snap(drag.x+dx);drag.t.y=snap(drag.y+dy);draw();
+ const b=document.querySelector('.board'),X=drag.ml+(drag.L0-L)*-drag.k,Y=drag.mt+(drag.V0-VY)*-drag.k;
+ $('s').style.margin=`${Math.max(0,Y)}px 0 0 ${Math.max(0,X)}px`;b.scrollLeft=Math.max(0,-X);b.scrollTop=Math.max(0,-Y)};
+onpointerup=()=>{if(drag){$('s').style.margin='';drag=null}};
+onpointercancel=()=>drag=null;
+function add(type){let x,y,i=0;
+ do{x=240+i%4*120;y=(type==='P'?140:340)+Math.floor(i/4)*120;i++}while(parts.some(t=>Math.abs(t.x-x)<100&&Math.abs(t.y-y)<90));
+ parts.push({id:next++,type,x,y});sel=next-1;draw();
+ document.querySelector(`[data-t="${sel}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
+$('addP').onclick=()=>add('P');$('addN').onclick=()=>add('N');
+$('del').onclick=()=>{if(selW)remove(w=>w[2]===selW);else if(sel){const k=sel+'.';const ids=new Set(wires.filter(w=>w.slice(0,2).some(e=>base(e).startsWith(k))).map(w=>w[2]));parts=parts.filter(t=>t.id!==sel);remove(w=>ids.has(w[2]))}draw()};
+onkeydown=e=>{if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('del').onclick()}};
+$('clr').onclick=()=>{parts=[];wires=[];sel=selW=pend=null;fit()};
+const EX={
+NOT:['P400,180 N400,380','vdd.3-1.t 1.b-2.t 2.b-gnd.3 A-1.g A-2.g 1.b-Y'],
+NAND:['P320,160 P520,160 N400,300 N400,420','vdd.2-1.t vdd.4-2.t 1.b-3.t 2.b-3.t 2.b-Y 3.b-4.t 4.b-gnd.3 A-1.g A-3.g B-2.g B-4.g'],
+NOR:['P400,140 P400,260 N320,400 N520,400','vdd.3-1.t 1.b-2.t 2.b-3.t 2.b-4.t 2.b-Y 3.b-gnd.2 4.b-gnd.4 A-1.g A-3.g B-2.g B-4.g']};
+function load(k){const[a,b]=EX[k];if(k!=='NOT'&&NAMES.length<2)setN(2);parts=a.split(' ').map((s,i)=>{const[x,y]=s.slice(1).split(',').map(Number);return{id:i+1,type:s[0],x,y}});wires=b.split(' ').map((s,i)=>[...s.split('-'),i+1]);next=parts.length+1;sel=selW=pend=null;draw()}
+document.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{load(b.dataset.ex);fit()});
+let saved;try{saved=JSON.parse(localStorage.getItem('cmos'))}catch(e){}
+setN(saved?.n||3);
+if(saved){({parts,wires,next}=saved);wires.forEach((w,i)=>{w[2]??=i+1;for(const j of[0,1])if(/^\d/.test(w[j]))w[j]=w[j].split('@')[0]});draw()}else load('NOT');
+fit();
+watch();
+$('zi').onclick=zoom;$('zo').onclick=()=>fit();
+</script>
+</body>
+</html>
