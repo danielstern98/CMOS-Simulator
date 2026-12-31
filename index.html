@@ -168,7 +168,8 @@ function draw(){
  let t='<tr>'+[...used,'Y',...cols.map(i=>tname(parts[i]))].map(n=>`<th>${n}</th>`).join('')+'</tr>';
  for(let i=0;i<1<<used.length;i++){const v={...volts};used.forEach((n,j)=>v[n]=(i>>(used.length-1-j)&1)*5);
   t+=`<tr class="${used.every(n=>lvl(volts[n])===lvl(v[n]))?'now':''}">`+used.map(n=>`<td>${lvl(v[n])}</td>`).join('')+`<td>${ys[i]=show((q=solve(v)).y)}</td>${cols.map(c=>{const o=q.state[c].on;return`<td style="${o===true?'font-weight:600':'color:var(--dim)'}">${o===true?'ON':o===false?'OFF':'?'}</td>`}).join('')}</tr>`}
- $('tt').innerHTML=t;$('kind').textContent=identify(used,ys);
+ $('tt').innerHTML=t;const direct=NAMES.filter(n=>r.find(n)===r.find('Y'));
+ $('kind').textContent=direct.length?`חיבור ישיר בחוט מהכניסה ${direct.join(', ')} ליציאה, לא שער לוגי`:identify(used,ys);
  NAMES.forEach(n=>{$('r'+n).value=volts[n];$('v'+n).textContent=volts[n].toFixed(1)+'V';$('b'+n).textContent=n+' = '+show(volts[n])});
  try{localStorage.setItem('cmos',JSON.stringify({parts,wires,next,n:NAMES.length}))}catch(e){}
 }
