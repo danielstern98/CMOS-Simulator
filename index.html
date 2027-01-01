@@ -31,11 +31,12 @@ main{flex:1;min-height:360px;flex-wrap:nowrap;align-items:stretch}
 .board{flex:1 1 0;min-height:0;display:flex;background:none}svg{margin:auto;flex:none;background:var(--card);border-radius:8px}
 aside{flex:0 0 260px;min-height:0;overflow:auto}aside.wide{flex-basis:45%}
 @media(max-width:760px){body{height:auto}main{flex:none;flex-direction:column}.board{flex:none;height:65vh}aside,aside.wide{flex:none}}
+th{position:sticky;top:0;background:var(--card);z-index:1}.scroll{max-height:min(320px,40vh)}#nm,#list{font:inherit;width:100%;margin-bottom:6px;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--dim);border-radius:6px}
 </style>
 </head>
 <body>
 <h1>סימולטור שערים לוגיים CMOS</h1>
-<p>לחיצה על נקודת חיבור, ואז על נקודה אחרת, מחברת חוט. בטרנזיסטור מתחברים רק להדקים G, D, S, ובקווי הספק מכל נקודה. בכניסה מתחילים חוט מהזנב שלה (לחיצה על התיבה מחליפה ערך). אפשר להתחיל ולסיים חוט גם באמצע חוט קיים. למחיקה: לוחצים על החוט או הטרנזיסטור ואז על "מחק נבחר" (או מקש Delete). גוררים טרנזיסטור כדי להזיז אותו.</p>
+<p>לחיצה על נקודת חיבור, ואז על נקודה אחרת, מחברת חוט. בטרנזיסטור מתחברים רק להדקים G, D, S, ובקווי הספק מכל נקודה. בכניסה מתחילים חוט מהזנב שלה (לחיצה על התיבה מחליפה ערך). אפשר גם לגרור מנקודה לנקודה, ולהתחיל או לסיים חוט באמצע חוט קיים. לחיבור אלחוטי (תווית) לוחצים על ההדק ואז על תיבת הכניסה. למחיקה: לוחצים על החוט או הטרנזיסטור ואז על "מחק נבחר" (או מקש Delete). גוררים טרנזיסטור כדי להזיז אותו.</p>
 <div class="row">
 <button id="addP">+ PMOS</button><button id="addN">+ NMOS</button><button id="del">מחק נבחר</button><button id="clr">נקה הכל</button>
 <button id="zi">זום +</button><button id="zo">זום − (הצג הכל)</button><span>דוגמאות:</span><button data-ex="NOT">NOT</button><button data-ex="NAND">NAND</button><button data-ex="NOR">NOR</button>
@@ -44,6 +45,7 @@ aside{flex:0 0 260px;min-height:0;overflow:auto}aside.wide{flex-basis:45%}
 <div class="board"><svg id="s" viewBox="0 0 800 560"></svg></div>
 <aside>
 <div class="box" id="ins"></div>
+<div class="box"><input id="nm" placeholder="שם המעגל"><div class="row"><button id="save">שמור</button></div><select id="list"></select><div class="row"><button id="open">טען</button><button id="rm">מחק שמירה</button></div><small id="sm"></small></div>
 <div class="box"><div id="out"></div><p id="msg"></p></div>
 <div class="box"><b>טבלת אמת</b> <button id="sw">הצג מיתוג טרנזיסטורים</button><p id="kind" dir="auto" style="font-weight:600;margin:6px 0"></p><div class="scroll"><table id="tt"></table></div></div>
 </aside>
@@ -53,7 +55,7 @@ const $=id=>document.getElementById(id),ALL=[...'ABCDEF'];
 let NAMES=ALL.slice(0,3),parts=[],wires=[],volts={A:0,B:0,C:0,D:0,E:0,F:0},pend=null,sel=null,next=1,drag=null,W=800,H=520,GY=480,VY=40,L=0,selW=null;
 const lvl=v=>v>=3.5?1:v<=1.5?0:null,wire=id=>wires.find(w=>w[2]===id),base=k=>k[0]==='~'?base(wire(parseInt(k.slice(1)))[0]):k.split('@')[0];
 function pins(){
- cache={};
+ cache={};occ={};
  GY=Math.max(480,vh-40,90*(NAMES.length-1)+200,...parts.map(t=>t.y+120));H=GY+40;
  W=Math.max(800,vw,...parts.map(t=>t.x+240));
  VY=Math.min(40,...parts.map(t=>t.y-100));L=Math.min(0,...parts.map(t=>t.x-200));
@@ -61,7 +63,7 @@ function pins(){
  for(let i=Math.ceil(L/80);i<=Math.floor((W-320)/80);i++){p['vdd.'+i]=[160+80*i,VY];p['gnd.'+i]=[160+80*i,GY]}
  wires.forEach(w=>w.slice(0,2).forEach(k=>{const m=/^(vdd|gnd)\.(-?\d+)/.exec(k);if(m)p[m[0]]=[160+80*m[2],m[1]==='vdd'?VY:GY]}));
  const mid=Math.round((VY+GY)/20)*10;
- NAMES.forEach((n,i)=>p[n]=[L+90,mid+90*i-45*(NAMES.length-1)]);p.Y=[W-80,mid];
+ NAMES.forEach((n,i)=>p[n]=[L+90,mid+100*i-50*(NAMES.length-1)]);p.Y=[W-80,mid];
  parts.forEach(t=>{p[t.id+'.g']=[t.x-40,t.y];p[t.id+'.t']=[t.x,t.y-40];p[t.id+'.b']=[t.x,t.y+40]});
  return p;
 }
@@ -71,30 +73,48 @@ function pos(k,p){
   for(let i=1;i<q.length;i++){const[x,y]=q[i-1],[u,v]=q[i],l=Math.hypot(u-x,v-y);if(d<=l||i===q.length-1){const r=l?Math.min(1,d/l):0;return[x+(u-x)*r,y+(v-y)*r]}d-=l}}
  const[dx,dy]=o?o.split(',').map(Number):[0,0];return[p[b][0]+dx,p[b][1]+dy];
 }
-let cache={};
-function path(w,p){return cache[w[2]]??=route(w,p)}
+let cache={},occ={},drawn={},netOf=k=>k,press=null;
+function walk(q,f){for(let i=1;i<q.length;i++){const[x,y]=q[i-1],[u,v]=q[i],n=Math.ceil(Math.hypot(u-x,v-y)/10);let a;
+ for(let j=0;j<=n;j++){const t=n?j/n:0,c=[Math.round((x+(u-x)*t)/10)*10,Math.round((y+(v-y)*t)/10)*10];if(a&&a+''!==c+'')f(a,c);a=c}}}
+function path(w,p){
+ if(cache[w[2]])return cache[w[2]];
+ const q=route(w,p),net=netOf(base(w[0]));
+ walk(q,(a,c)=>{const d=a[1]===c[1]?0:1;for(const k of[a,c])(occ[k]??=[])[d]=net});
+ return cache[w[2]]=q;
+}
 function route(w,p){
- const a=pos(w[0],p),b=pos(w[1],p),s=a,e=b,x0=L,y0=VY-40,nx=Math.ceil((W-L)/10)+1,ny=Math.ceil((H-y0)/10)+1;
+ let[A,B]=w;const rev=A[0]==='~'&&B[0]!=='~';if(rev)[A,B]=[B,A];
+ const x0=L,y0=VY-40,nx=Math.ceil((W-L)/10)+1,ny=Math.ceil((H-y0)/10)+1;
  const cell=([x,y])=>Math.max(0,Math.min(ny-1,Math.round((y-y0)/10)))*nx+Math.max(0,Math.min(nx-1,Math.round((x-x0)/10)));
- const cost=new Int16Array(nx*ny).fill(1),block=(l,t,r,d)=>{for(let y=t;y<=d;y+=10)for(let x=l;x<=r;x+=10)cost[cell([x,y])]=300};
- for(const k in p)if(!/^(vdd|gnd)/.test(k))cost[cell(p[k])]=12;
+ const s=pos(A,p);let e,goals=null;
+ if(B[0]==='~'){goals=new Set;walk(path(wire(parseInt(B.slice(1))),p),(a,c)=>{goals.add(cell(a));goals.add(cell(c))})}
+ if(!goals||!goals.size){e=pos(B,p);goals=new Set([cell(e)])}
+ const net=netOf(base(A)),cost=new Int16Array(nx*ny).fill(2),occ2=[new Int8Array(nx*ny),new Int8Array(nx*ny)];
+ for(const k in occ){const j=cell(k.split(',').map(Number));occ[k].forEach((n,d)=>occ2[d][j]=n===net?1:2)}
+ const block=(l,t,r,d)=>{for(let y=t;y<=d;y+=10)for(let x=l;x<=r;x+=10)cost[cell([x,y])]=600};
+ for(const k in p)if(!/^(vdd|gnd)/.test(k))cost[cell(p[k])]=24;
  parts.forEach(t=>block(t.x-30,t.y-30,t.x+40,t.y+30));
  NAMES.forEach(n=>block(p[n][0]-80,p[n][1]-20,p[n][0]-30,p[n][1]+20));
  block(p.Y[0]+20,p.Y[1]-20,p.Y[0]+60,p.Y[1]+20);
- const from=new Int32Array(nx*ny*4).fill(-1),best=new Int32Array(nx*ny*4).fill(1e9),Q=[[]],goal=cell(e);
+ const from=new Int32Array(nx*ny*4).fill(-1),best=new Int32Array(nx*ny*4).fill(1e9),Q=[[]];
  for(let d=0;d<4;d++){const st=cell(s)*4+d;best[st]=0;Q[0].push(st)}
  let end=-1;
  for(let c=0;c<Q.length&&end<0;c++)for(const st of Q[c]||[]){
-  if(best[st]!==c)continue;const i=st>>2,d=st&3;if(i===goal){end=st;break}
+  if(best[st]!==c)continue;const i=st>>2,d=st&3;if(goals.has(i)){end=st;break}
   const x=i%nx,y=i/nx|0;
   [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy],nd)=>{const u=x+dx,v=y+dy;if(u<0||v<0||u>=nx||v>=ny)return;
-   const j=v*nx+u,ns=j*4+nd,nc=c+cost[j]+(nd===d?0:4);if(nc<best[ns]){best[ns]=nc;from[ns]=st;(Q[nc]??=[]).push(ns)}});
+   const j=v*nx+u,ns=j*4+nd,o=nd>>1,same=occ2[o][j]===1;
+   const nc=c+(same&&cost[j]<600?1:cost[j])+(occ2[o][j]===2?14:0)+(occ2[1-o][j]===2?2:0)+(nd===d?0:8);
+   if(nc<best[ns]){best[ns]=nc;from[ns]=st;(Q[nc]??=[]).push(ns)}});
  }
  const mid=[];for(let st=end;st>=0;st=from[st]){const i=st>>2;mid.unshift([x0+i%nx*10,y0+(i/nx|0)*10])}
- if(!mid.length)return[a,[b[0],a[1]],b];
- const f=mid[0],l=mid.at(-1),all=[a,s,[f[0],s[1]],...mid,[e[0],l[1]],e,b];
+ if(!mid.length)return[s,[s[0],s[1]]];
+ const f=mid[0],l=mid.at(-1);e??=l;
+ const all=[s,[f[0],s[1]],...mid,[e[0],l[1]],e];
  const u=all.filter((q,i)=>!i||q[0]!==all[i-1][0]||q[1]!==all[i-1][1]);
- return u.filter((q,i)=>{const m=u[i-1],n=u[i+1];return !m||!n||!((m[0]===q[0]&&q[0]===n[0])||(m[1]===q[1]&&q[1]===n[1]))});
+ const out=u.filter((q,i)=>{const m=u[i-1],n=u[i+1];return !m||!n||!((m[0]===q[0]&&q[0]===n[0])||(m[1]===q[1]&&q[1]===n[1]))});
+ if(out.length<2)out.push(out[0]);
+ return rev?out.reverse():out;
 }
 function frac(q,[mx,my]){
  let n=0,best=1e9,at=0;
@@ -146,9 +166,12 @@ function draw(){
  let h='';
  [['vdd',VY,'var(--hi)','VDD 5V'],['gnd',GY,'var(--lo)','GND 0V']].forEach(([n,y,c,t])=>{const d=`M${L+130} ${y}H${W-120}`;h+=line(d,c,5)+line(d,'transparent',22,`data-rail="${n}" style="cursor:crosshair"`)+`<text x="${W-105}" y="${y+5}">${t}</text>`});
  let hits='';
- wires.forEach(w=>{const q=path(w,p),d='M'+q.join('L');
-  h+=line(d,col(w[0]),selW===w[2]?7:3)+[q[0],q.at(-1)].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="${col(w[0])}"/>`).join('');
+ netOf=r.find;drawn={};const nets={};
+ wires.forEach(w=>{if(w[3])return;const q=drawn[w[2]]=path(w,p),d='M'+q.join('L'),adj=nets[r.find(base(w[0]))]??={c:col(w[0]),m:{}};
+  walk(q,(a,c)=>{(adj.m[a]??=new Set).add(c+'');(adj.m[c]??=new Set).add(a+'')});
+  h+=line(d,col(w[0]),selW===w[2]?7:3)+w.slice(0,2).map((k,i)=>/^(vdd|gnd)/.test(k)?`<circle cx="${q.at(-i)[0]}" cy="${q.at(-i)[1]}" r="4.5" fill="${col(k)}"/>`:'').join('');
   hits+=line(d,'transparent',14,`data-w="${w[2]}" style="cursor:crosshair"`)});
+ Object.values(nets).forEach(({c,m})=>{for(const k in m)if(m[k].size>2){const[x,y]=k.split(',');h+=`<circle cx="${x}" cy="${y}" r="4.5" fill="${c}"/>`}});
  h+=hits;
  parts.forEach(t=>{const{x,y,id}=t,c=sel===id?'var(--bad)':'var(--ink)',P=t.type==='P';
   h+=`<g data-t="${id}" style="cursor:grab"><rect x="${x-42}" y="${y-40}" width="90" height="80" fill="transparent"/>`
@@ -159,6 +182,8 @@ function draw(){
  const[ox,oy]=p.Y;h+=`<g data-p="Y" style="cursor:crosshair">`+line(`M${ox} ${oy}H${ox+20}`,col('Y'))+line(`M${ox} ${oy}H${ox+20}`,'transparent',20)+`<circle cx="${ox+38}" cy="${oy}" r="18" fill="transparent" stroke="${col('Y')}" stroke-width="4"/><text x="${ox+33}" y="${oy+5}">Y</text></g>`;
  for(const k in p){const[x,y]=p[k];h+=`<circle cx="${x}" cy="${y}" r="${Object.values(p).filter(q=>q[0]===x&&q[1]===y).length>1?8:5}" fill="${col(k)}"/><circle cx="${x}" cy="${y}" r="10" fill="transparent" data-p="${k}" style="cursor:crosshair"/>`}
  if(pend){const[x,y]=pos(pend,p);h+=`<circle cx="${x}" cy="${y}" r="9" fill="var(--bad)"/>`}
+ wires.forEach(w=>{if(!w[3])return;const[x,y]=pos(w[0],p),pin=w[0].split('@')[0].split('.')[1],tx=pin==='g'?x-30:x+8,ty=pin==='t'?y-20:pin==='b'?y+2:y-9,c=col(w[1]);
+  h+=`<g data-w="${w[2]}" style="cursor:pointer"><rect x="${tx}" y="${ty}" width="20" height="18" rx="4" fill="var(--card)" stroke="${selW===w[2]?'var(--bad)':c}" stroke-width="2"/><text x="${tx+5}" y="${ty+14}">${w[1]}</text></g>`});
  sv.innerHTML=h;
  const y=r.y;
  $('out').innerHTML=`<span style="color:${color(y)}">Y = ${show(y)}</span>`+(typeof y==='number'?` <small dir="ltr">(${y.toFixed(1)}V)</small>`:'');
@@ -228,45 +253,65 @@ function legPoint(t,[mx,my]){
   if(!best||d<best.d)best={d,k:`${t.id}.${n}@${x-ORIGIN[n][0]},${y-ORIGIN[n][1]}`}}
  return best.k;
 }
-$('s').addEventListener('touchstart',e=>{if(e.target.closest('[data-t]'))e.preventDefault()},{passive:false});
+$('s').addEventListener('touchstart',e=>{if(e.target.closest('[data-t],[data-p],[data-lead],[data-rail],[data-w]'))e.preventDefault()},{passive:false});
+const TARGETS='[data-p],[data-w],[data-in],[data-rail],[data-lead]';
+function act(el,m){const d=el.dataset;
+ if(d.p)connect(d.p);
+ else if(d.rail)connect(`${d.rail}.0@${m[0]-160},0`);
+ else if(d.lead)connect(`${d.lead}@${m[0]-L-90},0`);
+ else if(d.w){const id=+d.w;if(!wire(id)[3])connect(`~${id}@${frac(drawn[id],m)}`);selW=id}
+ else if(d.in){if(!pend)return toggle(d.in);
+  if(base(pend)!==d.in&&!wires.some(w=>w[3]&&w[0]===pend&&w[1]===d.in))wires.push([pend,d.in,newId(),'tag']);pend=null}
+}
 $('s').onpointerdown=e=>{
- const el=e.target.closest('[data-p],[data-w],[data-t],[data-in],[data-rail],[data-lead]'),m=pt(e);
+ const el=e.target.closest(TARGETS+',[data-t]'),m=pt(e),had=pend;
  if(!el){pend=sel=selW=null}
  else{const d=el.dataset;selW=null;if(!d.t)sel=null;
-  if(d.p)connect(d.p);
-  else if(d.rail)connect(`${d.rail}.0@${m[0]-160},0`);
-  else if(d.lead)connect(`${d.lead}@${m[0]-L-90},0`);
-  else if(d.w){const id=+d.w;connect(`~${id}@${frac(path(wire(id),pins()),m)}`);selW=id}
-  else if(d.in)return toggle(d.in);
-  else{sel=+d.t;const t=parts.find(t=>t.id===sel);drag={t,m,x:t.x,y:t.y,cx:e.clientX,cy:e.clientY,k:$('s').getScreenCTM().a,ml:$('s').getBoundingClientRect().left-document.querySelector('.board').getBoundingClientRect().left+document.querySelector('.board').scrollLeft,mt:$('s').getBoundingClientRect().top-document.querySelector('.board').getBoundingClientRect().top+document.querySelector('.board').scrollTop,L0:L,V0:VY,moved:false}}}
+  if(!d.t){act(el,m);if(!had&&pend)press={x:e.clientX,y:e.clientY}}
+  else{sel=+d.t;const t=parts.find(t=>t.id===sel),b=document.querySelector('.board'),r=$('s').getBoundingClientRect(),q=b.getBoundingClientRect();
+   drag={t,m,x:t.x,y:t.y,cx:e.clientX,cy:e.clientY,k:$('s').getScreenCTM().a,ml:r.left-q.left+b.scrollLeft,mt:r.top-q.top+b.scrollTop,L0:L,V0:VY,moved:false}}}
  draw();
 };
-onpointermove=e=>{if(!drag)return;const dx=(e.clientX-drag.cx)/drag.k,dy=(e.clientY-drag.cy)/drag.k;
+function ghost(e){
+ if(!press.moved&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<8)return;press.moved=true;
+ const[x,y]=pos(pend,pins()),[u,v]=pt(e);let g=$('s').querySelector('#gh');
+ if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','path');g.id='gh';g.setAttribute('style','fill:none;stroke:var(--bad);stroke-width:2;stroke-dasharray:6 4;pointer-events:none');$('s').append(g)}
+ g.setAttribute('d',`M${x} ${y}H${u}V${v}`);
+}
+onpointermove=e=>{if(press&&pend)return ghost(e);if(!drag)return;const dx=(e.clientX-drag.cx)/drag.k,dy=(e.clientY-drag.cy)/drag.k;
  if(!drag.moved&&Math.hypot(dx,dy)<8)return;
  if(!drag.moved){drag.moved=true;const p=pins();for(const s of['g','t','b']){const k=drag.t.id+'.'+s,o=Object.keys(p).find(q=>!q.startsWith(drag.t.id+'.')&&!/^(vdd|gnd)/.test(q)&&p[q]+''===p[k]+'');if(o&&!wires.some(w=>w.includes(k)&&w.includes(o)))wires.push([k,o,newId()])}}
  const snap=v=>Math.round(v/20)*20,l=L,top=VY;
  drag.t.x=snap(drag.x+dx);drag.t.y=snap(drag.y+dy);draw();
  const b=document.querySelector('.board'),X=drag.ml+(drag.L0-L)*-drag.k,Y=drag.mt+(drag.V0-VY)*-drag.k;
  $('s').style.margin=`${Math.max(0,Y)}px 0 0 ${Math.max(0,X)}px`;b.scrollLeft=Math.max(0,-X);b.scrollTop=Math.max(0,-Y)};
-onpointerup=()=>{if(drag){$('s').style.margin='';drag=null}};
-onpointercancel=()=>drag=null;
+onpointerup=e=>{if(press?.moved){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest(TARGETS);if(el)act(el,pt(e));else pend=null;draw()}press=null;if(drag){$('s').style.margin='';drag=null}};
+onpointercancel=()=>drag=press=null;
 function add(type){let x,y,i=0;
  do{x=240+i%4*120;y=(type==='P'?140:340)+Math.floor(i/4)*120;i++}while(parts.some(t=>Math.abs(t.x-x)<100&&Math.abs(t.y-y)<90));
  parts.push({id:next++,type,x,y});sel=next-1;draw();
  document.querySelector(`[data-t="${sel}"]`).scrollIntoView({block:'nearest',inline:'nearest'})}
 $('addP').onclick=()=>add('P');$('addN').onclick=()=>add('N');
 $('del').onclick=()=>{if(selW)remove(w=>w[2]===selW);else if(sel){const k=sel+'.';const ids=new Set(wires.filter(w=>w.slice(0,2).some(e=>base(e).startsWith(k))).map(w=>w[2]));parts=parts.filter(t=>t.id!==sel);remove(w=>ids.has(w[2]))}draw()};
-onkeydown=e=>{if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('del').onclick()}};
+onkeydown=e=>{if(e.target.matches?.('input,select'))return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('del').onclick()}};
 $('clr').onclick=()=>{parts=[];wires=[];sel=selW=pend=null;fit()};
 const EX={
 NOT:['P400,180 N400,380','vdd.3-1.t 1.b-2.t 2.b-gnd.3 A-1.g A-2.g 1.b-Y'],
 NAND:['P320,160 P520,160 N400,300 N400,420','vdd.2-1.t vdd.4-2.t 1.b-3.t 2.b-3.t 2.b-Y 3.b-4.t 4.b-gnd.3 A-1.g A-3.g B-2.g B-4.g'],
 NOR:['P400,140 P400,260 N320,400 N520,400','vdd.3-1.t 1.b-2.t 2.b-3.t 2.b-4.t 2.b-Y 3.b-gnd.2 4.b-gnd.4 A-1.g A-3.g B-2.g B-4.g']};
-function load(k){const[a,b]=EX[k];if(k!=='NOT'&&NAMES.length<2)setN(2);parts=a.split(' ').map((s,i)=>{const[x,y]=s.slice(1).split(',').map(Number);return{id:i+1,type:s[0],x,y}});wires=b.split(' ').map((s,i)=>[...s.split('-'),i+1]);next=parts.length+1;sel=selW=pend=null;draw()}
+function load(k){const[a,b]=EX[k];setN(k==='NOT'?1:2);parts=a.split(' ').map((s,i)=>{const[x,y]=s.slice(1).split(',').map(Number);return{id:i+1,type:s[0],x,y}});wires=b.split(' ').map((s,i)=>[...s.split('-'),i+1]);next=parts.length+1;sel=selW=pend=null;draw()}
 document.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{load(b.dataset.ex);fit()});
-let saved;try{saved=JSON.parse(localStorage.getItem('cmos'))}catch(e){}
-setN(saved?.n||3);
-if(saved){({parts,wires,next}=saved);wires.forEach((w,i)=>{w[2]??=i+1;for(const j of[0,1])if(/^\d/.test(w[j]))w[j]=w[j].split('@')[0]});draw()}else load('NOT');
+setN(2);
+const saves=()=>{try{return JSON.parse(localStorage.getItem('cmos-saves'))||{}}catch(e){return{}}};
+const say=t=>$('sm').textContent=t;let over='';
+function store(o){try{localStorage.setItem('cmos-saves',JSON.stringify(o));return true}catch(e){say('הדפדפן לא מאפשר שמירה.');return false}}
+function list(pick){const names=Object.keys(saves());$('list').replaceChildren(...names.map(n=>new Option(n,n,false,n===pick)));$('open').disabled=$('rm').disabled=!names.length}
+$('save').onclick=()=>{const n=$('nm').value.trim(),o=saves();if(!n)return say('כתוב שם למעגל.');
+ if(Object.hasOwn(o,n)&&over!==n){over=n;return say('השם כבר קיים. לחץ שוב על "שמור" כדי להחליף.')}
+ over='';o[n]={parts,wires,next,n:NAMES.length};if(store(o)){list(n);say('נשמר בדפדפן הזה.')}};
+$('open').onclick=()=>{const c=saves()[$('list').value];if(!c)return;setN(c.n);({parts,wires,next}=c);sel=selW=pend=null;$('nm').value=$('list').value;fit();say('נטען.')};
+$('rm').onclick=()=>{const o=saves();delete o[$('list').value];if(store(o)){list();say('השמירה נמחקה.')}};
+list();
 fit();
 watch();
 $('zi').onclick=zoom;$('zo').onclick=()=>fit();
